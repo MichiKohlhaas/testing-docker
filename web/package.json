@@ -1,0 +1,6 @@
+{
+    "name": "gis-backend",
+    "dependencies": {
+        "iovalkey": "^0.3.3"
+    }
+}

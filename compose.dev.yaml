@@ -1,0 +1,78 @@
+services:
+    db:
+        container_name: geospatial_db
+#        image: "postgis/postgis:latest"
+        image: ghcr.io/stac-utils/pgstac:latest  # Includes both PostGIS and pgSTAC
+        restart: always
+        platform: linux/amd64
+        environment:
+        - POSTGRES_USER=user
+        - POSTGRES_PASSWORD=password
+        - POSTGRES_DB=geospatial_catalog
+        - PGUSER=user
+        - PGPASSWORD=password
+        - PGDATABASE=geospatial_catalog
+        ports:
+            - "5432:5432"
+        volumes:
+            - postgres_data:/var/lib/postgresql/data
+            #- ./docker-entrypoint-initdb.d:/docker-entrypoint-initdb.d
+        command: postgres
+        healthcheck:
+            test: ["CMD-SHELL", "pg_isready -U user -d geospatial_catalog"]
+            interval: 5s
+            timeout: 5s
+            retries: 5
+    
+    # cache service
+    valkey:
+      image: valkey/valkey:latest
+      container_name: gis_cache
+      ports:
+        - "6379:6379" # host port:container port
+      volumes:
+        - valkey_data:/data
+      #command: -d --name some-valkey valkey/valkey
+      healthcheck:
+        test: ["CMD", "valkey-cli", "ping"]
+        interval: 5s
+        timeout: 5s
+        retries: 1
+    
+    web:
+      build: ./web
+      container_name: gis_web
+      ports:
+        - "3000:3000"
+      environment:
+        DATABASE_URL: postgresql://user:password@db:5432/geospatial_catalog
+        REDIS_URL: redis://valkey:6379
+      volumes:
+        - ./web:/app
+        - /app/node_modules
+      depends_on:
+        db:
+          condition: service_healthy
+        valkey:
+          condition: service_healthy
+      command: npm run debug
+    
+
+    
+    matrix_math:
+      build: ./matrix
+      container_name: gis_math
+      environment:
+        - POSTGRES_USER=user
+        - POSTGRES_PASSWORD=password
+      depends_on:
+        - db
+        - valkey
+      volumes:
+        - ./matrix-math:/app
+        - ./gis-data:/data
+        
+
+volumes:
+  valkey_data:
+  postgres_data:
